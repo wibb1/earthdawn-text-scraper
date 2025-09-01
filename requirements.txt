@@ -1,0 +1,17 @@
+# PDF Text Extraction Requirements
+# Install with: pip install -r requirements.txt
+
+# Primary extraction library - best for complex layouts with images
+PyMuPDF==1.23.8
+
+# Table-aware extraction - good for structured content
+pdfplumber==0.10.3
+
+# Layout-preserving extraction
+pdfminer.six==20221105
+
+# Basic extraction - fallback option
+PyPDF2==3.0.1
+
+# Optional: For better text processing
+chardet==5.2.0
