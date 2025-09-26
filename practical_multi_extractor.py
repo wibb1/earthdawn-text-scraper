@@ -9,13 +9,18 @@ and keeps the best extraction. Includes reasonable logging and progress tracking
 
 import os
 import sys
+import argparse
 from pathlib import Path
 import logging
 from datetime import datetime
 
 try:
     import fitz  # PyMuPDF
-    PYMUPDF_AVAILABLE = True
+    # Confirm we have the version that supports the functions we use
+    if hasattr(fitz.Page, 'get_text'):
+        PYMUPDF_AVAILABLE = True
+    else:
+        PYMUPDF_AVAILABLE = False
 except ImportError:
     PYMUPDF_AVAILABLE = False
 
@@ -77,30 +82,33 @@ def extract_printed_page_number(text):
     
     return None
 
-def extract_with_pymupdf(pdf_path, logger):
+def extract_with_pymupdf(pdf_path, logger, no_headers=False):
     """Extract text using PyMuPDF."""
     if not PYMUPDF_AVAILABLE:
         return ""
     
     try:
-        doc = fitz.open(str(pdf_path))
+        doc = fitz.Document(str(pdf_path))  # Use Document instead of open
         pages_content = []
         pages_processed = 0
         
         for page_num in range(doc.page_count):
             page = doc[page_num]
-            text = page.get_text("text")
+            text = page.get_text("text") # type: ignore
             
             if text.strip():
                 pdf_page = page_num + 1
-                printed_page = extract_printed_page_number(text)
                 
-                if printed_page:
-                    header = f"\n{'='*60}\nPDF PAGE {pdf_page} | PRINTED PAGE {printed_page}\n{'='*60}\n"
+                if not no_headers:
+                    printed_page = extract_printed_page_number(text)
+                    if printed_page:
+                        header = f"\n{'='*60}\nPDF PAGE {pdf_page} | PRINTED PAGE {printed_page}\n{'='*60}\n"
+                    else:
+                        header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
+                    pages_content.append(header + text)
                 else:
-                    header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
+                    pages_content.append(text)
                 
-                pages_content.append(header + text)
                 pages_processed += 1
         
         doc.close()
@@ -112,7 +120,7 @@ def extract_with_pymupdf(pdf_path, logger):
         logger.error(f"PyMuPDF extraction failed: {e}")
         return ""
 
-def extract_with_pdfplumber(pdf_path, logger):
+def extract_with_pdfplumber(pdf_path, logger, no_headers=False):
     """Extract text using pdfplumber with simplified extraction."""
     if not PDFPLUMBER_AVAILABLE:
         return ""
@@ -136,8 +144,13 @@ def extract_with_pdfplumber(pdf_path, logger):
                 
                 if text and text.strip():
                     pdf_page = page_num + 1
-                    header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
-                    pages_content.append(header + text)
+                    
+                    if not no_headers:
+                        header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
+                        pages_content.append(header + text)
+                    else:
+                        pages_content.append(text)
+                        
                     pages_processed += 1
         
         final_text = "\n".join(pages_content)
@@ -148,7 +161,7 @@ def extract_with_pdfplumber(pdf_path, logger):
         logger.error(f"pdfplumber extraction failed: {e}")
         return ""
 
-def extract_with_pypdf2(pdf_path, logger):
+def extract_with_pypdf2(pdf_path, logger, no_headers=False):
     """Extract text using PyPDF2."""
     if not PYPDF2_AVAILABLE:
         return ""
@@ -165,8 +178,13 @@ def extract_with_pypdf2(pdf_path, logger):
                 
                 if text and text.strip():
                     pdf_page = page_num + 1
-                    header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
-                    pages_content.append(header + text)
+                    
+                    if not no_headers:
+                        header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
+                        pages_content.append(header + text)
+                    else:
+                        pages_content.append(text)
+                        
                     pages_processed += 1
         
         final_text = "\n".join(pages_content)
@@ -193,7 +211,7 @@ def extract_with_pdfminer(pdf_path, logger):
         logger.error(f"pdfminer extraction failed: {e}")
         return ""
 
-def process_pdf(pdf_path, output_dir, logger):
+def process_pdf(pdf_path, output_dir, logger, no_headers=False):
     """Process a single PDF with sequential extraction and comparison to minimize memory usage."""
     
     logger.info(f"Processing: {pdf_path.name}")
@@ -224,7 +242,7 @@ def process_pdf(pdf_path, output_dir, logger):
         logger.info(f"  Trying {method_name}...")
         
         try:
-            extracted_text = method_func(pdf_path, logger)
+            extracted_text = method_func(pdf_path, logger, no_headers)
             char_count = len(extracted_text.strip()) if extracted_text else 0
             
             logger.info(f"    {method_name}: {char_count:,} characters")
@@ -297,6 +315,12 @@ def process_pdf(pdf_path, output_dir, logger):
 def main():
     """Main execution function."""
     
+    # Parse command-line arguments
+    parser = argparse.ArgumentParser(description="Multi-Method PDF Text Extractor")
+    parser.add_argument("--no-headers", action="store_true", 
+                        help="Exclude page headers (PDF page numbers and separators) from output")
+    args = parser.parse_args()
+    
     # Setup logging
     logger = setup_logging()
     
@@ -320,6 +344,8 @@ def main():
         sys.exit(1)
     
     print(f"Available methods: {', '.join(methods)}")
+    if args.no_headers:
+        print("Running in no-headers mode: Page headers will be excluded")
     print()
     
     # Setup paths
@@ -349,7 +375,7 @@ def main():
     # Process each PDF
     successful = 0
     for pdf_file in pdf_files:
-        if process_pdf(pdf_file, output_dir, logger):
+        if process_pdf(pdf_file, output_dir, logger, args.no_headers):
             successful += 1
         print()  # Spacing between files
     
