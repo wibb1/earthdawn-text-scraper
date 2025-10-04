@@ -14,33 +14,12 @@ from pathlib import Path
 import logging
 from datetime import datetime
 
-try:
-    import fitz  # PyMuPDF
-    # Confirm we have the version that supports the functions we use
-    if hasattr(fitz.Page, 'get_text'):
-        PYMUPDF_AVAILABLE = True
-    else:
-        PYMUPDF_AVAILABLE = False
-except ImportError:
-    PYMUPDF_AVAILABLE = False
-
-try:
-    import pdfplumber
-    PDFPLUMBER_AVAILABLE = True
-except ImportError:
-    PDFPLUMBER_AVAILABLE = False
-
-try:
-    import PyPDF2
-    PYPDF2_AVAILABLE = True
-except ImportError:
-    PYPDF2_AVAILABLE = False
-
-try:
-    from pdfminer.high_level import extract_text as pdfminer_extract_text
-    PDFMINER_AVAILABLE = True
-except ImportError:
-    PDFMINER_AVAILABLE = False
+# Import shared extraction functions
+from pdf_extraction_shared import (
+    extract_text_best_method,
+    get_available_method_names,
+    get_available_methods
+)
 
 def setup_logging():
     """Setup logging with reasonable verbosity."""
@@ -70,203 +49,22 @@ def setup_logging():
     
     return logger
 
-def extract_printed_page_number(text):
-    """Extract printed page number from page text."""
-    lines = text.strip().split('\n')
-    
-    # Check first and last few lines for standalone numbers
-    for line in lines[:3] + lines[-3:]:
-        line = line.strip()
-        if line.isdigit() and 1 <= int(line) <= 999:
-            return int(line)
-    
-    return None
-
-def extract_with_pymupdf(pdf_path, logger, no_headers=False):
-    """Extract text using PyMuPDF."""
-    if not PYMUPDF_AVAILABLE:
-        return ""
-    
-    try:
-        doc = fitz.Document(str(pdf_path))  # Use Document instead of open
-        pages_content = []
-        pages_processed = 0
-        
-        for page_num in range(doc.page_count):
-            page = doc[page_num]
-            text = page.get_text("text") # type: ignore
-            
-            if text.strip():
-                pdf_page = page_num + 1
-                
-                if not no_headers:
-                    printed_page = extract_printed_page_number(text)
-                    if printed_page:
-                        header = f"\n{'='*60}\nPDF PAGE {pdf_page} | PRINTED PAGE {printed_page}\n{'='*60}\n"
-                    else:
-                        header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
-                    pages_content.append(header + text)
-                else:
-                    pages_content.append(text)
-                
-                pages_processed += 1
-        
-        doc.close()
-        final_text = "\n".join(pages_content)
-        logger.debug(f"PyMuPDF: Extracted {len(final_text)} chars from {pages_processed} pages")
-        return final_text
-        
-    except Exception as e:
-        logger.error(f"PyMuPDF extraction failed: {e}")
-        return ""
-
-def extract_with_pdfplumber(pdf_path, logger, no_headers=False):
-    """Extract text using pdfplumber with simplified extraction."""
-    if not PDFPLUMBER_AVAILABLE:
-        return ""
-    
-    try:
-        pages_content = []
-        pages_processed = 0
-        
-        with pdfplumber.open(str(pdf_path)) as pdf:
-            for page_num, page in enumerate(pdf.pages):
-                # Use simpler extraction to avoid regex/layout issues
-                try:
-                    # Try simple extraction first
-                    text = page.extract_text(layout=False, x_tolerance=1, y_tolerance=1)
-                    if not text:
-                        # Fallback to basic extraction
-                        text = page.extract_text()
-                except Exception as page_error:
-                    logger.debug(f"pdfplumber page {page_num + 1} failed: {page_error}")
-                    continue
-                
-                if text and text.strip():
-                    pdf_page = page_num + 1
-                    
-                    if not no_headers:
-                        header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
-                        pages_content.append(header + text)
-                    else:
-                        pages_content.append(text)
-                        
-                    pages_processed += 1
-        
-        final_text = "\n".join(pages_content)
-        logger.debug(f"pdfplumber: Extracted {len(final_text)} chars from {pages_processed} pages")
-        return final_text
-        
-    except Exception as e:
-        logger.error(f"pdfplumber extraction failed: {e}")
-        return ""
-
-def extract_with_pypdf2(pdf_path, logger, no_headers=False):
-    """Extract text using PyPDF2."""
-    if not PYPDF2_AVAILABLE:
-        return ""
-    
-    try:
-        pages_content = []
-        pages_processed = 0
-        
-        with open(pdf_path, 'rb') as file:
-            pdf_reader = PyPDF2.PdfReader(file)
-            
-            for page_num, page in enumerate(pdf_reader.pages):
-                text = page.extract_text()
-                
-                if text and text.strip():
-                    pdf_page = page_num + 1
-                    
-                    if not no_headers:
-                        header = f"\n{'='*60}\nPDF PAGE {pdf_page}\n{'='*60}\n"
-                        pages_content.append(header + text)
-                    else:
-                        pages_content.append(text)
-                        
-                    pages_processed += 1
-        
-        final_text = "\n".join(pages_content)
-        logger.debug(f"PyPDF2: Extracted {len(final_text)} chars from {pages_processed} pages")
-        return final_text
-        
-    except Exception as e:
-        logger.error(f"PyPDF2 extraction failed: {e}")
-        return ""
-
-def extract_with_pdfminer(pdf_path, logger):
-    """Extract text using pdfminer."""
-    if not PDFMINER_AVAILABLE:
-        return ""
-    
-    try:
-        text = pdfminer_extract_text(str(pdf_path))
-        if text:
-            logger.debug(f"pdfminer: Extracted {len(text)} chars")
-            return text
-        return ""
-        
-    except Exception as e:
-        logger.error(f"pdfminer extraction failed: {e}")
-        return ""
+# All extraction functions are now in pdf_extraction_shared.py
 
 def process_pdf(pdf_path, output_dir, logger, no_headers=False):
-    """Process a single PDF with sequential extraction and comparison to minimize memory usage."""
+    """Process a single PDF using the shared extraction functions."""
     
     logger.info(f"Processing: {pdf_path.name}")
     
-    # Available methods in order of preference (PyMuPDF usually best)
-    methods = []
-    if PYMUPDF_AVAILABLE:
-        methods.append(("PyMuPDF", extract_with_pymupdf))
-    if PDFPLUMBER_AVAILABLE:
-        methods.append(("pdfplumber", extract_with_pdfplumber))
-    if PYPDF2_AVAILABLE:
-        methods.append(("PyPDF2", extract_with_pypdf2))
-    if PDFMINER_AVAILABLE:
-        methods.append(("pdfminer", extract_with_pdfminer))
-    
-    if not methods:
-        logger.error("No extraction methods available!")
-        return False
-    
-    logger.info(f"Available methods: {', '.join([m[0] for m in methods])}")
-    
-    # Sequential extraction - keep only the best result in memory
-    best_text = ""
-    best_method = ""
-    best_char_count = 0
-    
-    for method_name, method_func in methods:
-        logger.info(f"  Trying {method_name}...")
-        
-        try:
-            extracted_text = method_func(pdf_path, logger, no_headers)
-            char_count = len(extracted_text.strip()) if extracted_text else 0
-            
-            logger.info(f"    {method_name}: {char_count:,} characters")
-            
-            # Keep this result if it's better than previous
-            if char_count > best_char_count:
-                # Replace previous best with this one (frees old memory)
-                best_text = extracted_text
-                best_method = method_name
-                best_char_count = char_count
-                logger.info(f"    + New best: {method_name}")
-            
-            # Clear the extracted text to free memory immediately
-            del extracted_text
-            
-        except Exception as e:
-            logger.warning(f"    {method_name} failed: {e}")
-            continue
+    # Use shared extraction function
+    best_text, best_method = extract_text_best_method(pdf_path, logger, no_headers)
     
     if not best_text:
         logger.error(f"All extraction methods failed for {pdf_path.name}")
         return False
     
-    logger.info(f"Final best: {best_method} ({best_char_count:,} characters)")
+    # Get method names for metadata
+    methods = get_available_method_names()
     
     # Create output with metadata header
     header = f"""# {pdf_path.name} - Multi-Method Text Extraction
@@ -274,7 +72,7 @@ def process_pdf(pdf_path, output_dir, logger, no_headers=False):
 # Extraction Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 # Total Characters: {len(best_text):,}
 #
-# Methods Tested: {', '.join([m[0] for m in methods])}
+# Methods Tested: {', '.join(methods)}
 # This extraction used the method that produced the most complete text.
 #
 {'='*80}
@@ -328,15 +126,7 @@ def main():
     print("="*50)
     
     # Check available methods
-    methods = []
-    if PYMUPDF_AVAILABLE:
-        methods.append("PyMuPDF")
-    if PDFPLUMBER_AVAILABLE:
-        methods.append("pdfplumber") 
-    if PYPDF2_AVAILABLE:
-        methods.append("PyPDF2")
-    if PDFMINER_AVAILABLE:
-        methods.append("pdfminer")
+    methods = get_available_method_names()
     
     if not methods:
         logger.error("No PDF extraction libraries available!")
