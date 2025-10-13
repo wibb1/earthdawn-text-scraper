@@ -5,6 +5,11 @@ Single File PDF Text Extractor
 
 This script extracts text from a single specified PDF file with user-friendly prompts
 and optional text cleaning. Uses multiple extraction methods and selects the best result.
+
+Configuration:
+- Set EARTHDAWN_BASE_DIR environment variable to override the base directory
+- Set PDF_BOOKS_DIR environment variable to override the PDF books subdirectory (default: "reference/books/pdf-books")
+- Set TEXT_BOOKS_DIR environment variable to override the text books subdirectory (default: "reference/books/text-books")
 """
 
 import os
@@ -19,6 +24,32 @@ from pdf_extraction_shared import (
     get_available_method_names,
     get_available_methods
 )
+
+# Configuration constants for directory structure
+DEFAULT_PDF_BOOKS_DIR = "reference/books/pdf-books"
+DEFAULT_TEXT_BOOKS_DIR = "reference/books/text-books"
+
+def get_base_directory():
+    """Get the base directory for the project, allowing for environment configuration."""
+    # Check for environment variable first
+    base_dir = os.environ.get('EARTHDAWN_BASE_DIR')
+    if base_dir:
+        return Path(base_dir)
+    
+    # Fall back to script's parent directory
+    return Path(__file__).parent.parent
+
+def get_pdf_books_directory():
+    """Get the PDF books directory path."""
+    base_dir = get_base_directory()
+    pdf_dir = os.environ.get('PDF_BOOKS_DIR', DEFAULT_PDF_BOOKS_DIR)
+    return base_dir / pdf_dir
+
+def get_text_books_directory():
+    """Get the text books directory path."""
+    base_dir = get_base_directory()
+    text_dir = os.environ.get('TEXT_BOOKS_DIR', DEFAULT_TEXT_BOOKS_DIR)
+    return base_dir / text_dir
 
 def setup_logging():
     """Setup simple logging."""
@@ -71,9 +102,8 @@ def get_user_input():
         # Check if it's just a filename
         pdf_path = Path(pdf_input)
         if not pdf_path.is_absolute() and not pdf_path.exists():
-            # Try in the pdf-books directory
-            script_dir = Path(__file__).parent
-            pdf_books_dir = script_dir.parent / "reference" / "books" / "pdf-books"
+            # Try in the configured pdf-books directory
+            pdf_books_dir = get_pdf_books_directory()
             pdf_path = pdf_books_dir / pdf_input
         
         if pdf_path.exists() and pdf_path.suffix.lower() == '.pdf':
@@ -83,8 +113,7 @@ def get_user_input():
             continue
     
     # Get output directory (with default)
-    script_dir = Path(__file__).parent
-    default_output = script_dir.parent / "reference" / "books" / "text-books"
+    default_output = get_text_books_directory()
     
     print(f"\nDefault output directory: {default_output}")
     output_input = input("Enter output directory (press Enter for default): ").strip()
