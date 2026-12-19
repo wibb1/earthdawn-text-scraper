@@ -8,6 +8,7 @@ to eliminate code duplication and ensure consistency.
 """
 
 import logging
+import os
 from pathlib import Path
 
 # Library availability flags
@@ -255,3 +256,31 @@ def extract_text_best_method(pdf_path, logger, no_headers=False):
     
     logger.info(f"Final best: {best_method} ({best_char_count:,} characters)")
     return best_text, best_method
+
+
+
+# --- Campaign folder configuration ---------------------------------------
+
+DEFAULT_PDF_BOOKS_DIR = "reference/books/pdf-books"
+DEFAULT_TEXT_BOOKS_DIR = "reference/books/text-books"
+
+
+def get_base_directory():
+    """Campaign root, from EARTHDAWN_BASE_DIR (required)."""
+    base_dir = os.environ.get("EARTHDAWN_BASE_DIR")
+    if not base_dir:
+        raise SystemExit(
+            "EARTHDAWN_BASE_DIR is not set. Point it at your campaign folder, e.g.\n"
+            '  setx EARTHDAWN_BASE_DIR "C:\\Users\\wibb1\\OneDrive\\Documents\\Earthdawn\\Thresholds_Of_Stone"'
+        )
+    return Path(base_dir)
+
+
+def get_pdf_books_directory():
+    pdf_dir = os.environ.get("PDF_BOOKS_DIR", DEFAULT_PDF_BOOKS_DIR)
+    return get_base_directory() / pdf_dir
+
+
+def get_text_books_directory():
+    text_dir = os.environ.get("TEXT_BOOKS_DIR", DEFAULT_TEXT_BOOKS_DIR)
+    return get_base_directory() / text_dir

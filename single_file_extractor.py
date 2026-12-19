@@ -33,11 +33,12 @@ def get_base_directory():
     """Get the base directory for the project, allowing for environment configuration."""
     # Check for environment variable first
     base_dir = os.environ.get('EARTHDAWN_BASE_DIR')
-    if base_dir:
-        return Path(base_dir)
-    
-    # Fall back to script's parent directory
-    return Path(__file__).parent.parent
+    if not base_dir:
+        raise SystemExit(
+            "EARTHDAWN_BASE_DIR is not set. Point it at your campaign folder, e.g.\n"
+            '  setx EARTHDAWN_BASE_DIR "C:\\Users\\wibb1\\OneDrive\\Documents\\Earthdawn\\Thresholds_Of_Stone"'
+        )
+    return Path(base_dir)
 
 def get_pdf_books_directory():
     """Get the PDF books directory path."""

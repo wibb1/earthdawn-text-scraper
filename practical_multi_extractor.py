@@ -18,7 +18,9 @@ from datetime import datetime
 from pdf_extraction_shared import (
     extract_text_best_method,
     get_available_method_names,
-    get_available_methods
+    get_available_methods,
+    get_pdf_books_directory,
+    get_text_books_directory,
 )
 
 def setup_logging():
@@ -139,9 +141,8 @@ def main():
     print()
     
     # Setup paths
-    script_dir = Path(__file__).parent
-    pdf_dir = script_dir.parent / "reference" / "books" / "pdf-books"
-    output_dir = script_dir.parent / "reference" / "books" / "text-books"
+    pdf_dir = get_pdf_books_directory()
+    output_dir = get_text_books_directory()
     
     logger.info(f"PDF Source: {pdf_dir}")
     logger.info(f"Output Dir: {output_dir}")
